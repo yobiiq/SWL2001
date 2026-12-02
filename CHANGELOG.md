@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v4.9.0-yobiiq.1] 2026-12-02
+
+This version is based on v4.9.0 of the LoRa Basics Modem.
+
+### Fixed
+
+* A LinkCheckReq, DeviceTimeReq or PingSlotInfoReq triggered while the frame of a previous MAC request was in flight was merged into the context of that transaction, never transmitted, and reported at the end of the transaction from the state left by the previous request of the same type (a DeviceTimeReq that never went out could be reported answered). The request is now sent in its own frame and each transaction reports only the requests it carried ([#1](https://github.com/yobiiq/SWL2001/issues/1))
+* With NbTrans > 1, a DeviceTimeAns, LinkCheckAns or PingSlotInfoAns received after a repetition of the frame carrying the request was dropped and the request was reported not answered. The request now stays pending across the repetitions of its frame, and the DeviceTime reference is the end of the copy the network answered ([#2](https://github.com/yobiiq/SWL2001/issues/2))
+
 ## [v4.9.0] 2025-10-15
 
 This version is based on branch v4.8.0 of the LoRa Basics Modem.

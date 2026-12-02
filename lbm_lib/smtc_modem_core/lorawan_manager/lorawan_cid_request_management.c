@@ -83,6 +83,14 @@
  * --- PRIVATE VARIABLES -------------------------------------------------------
  */
 
+/**
+ * @brief Requests carried by the frame of the transaction in flight, per stack
+ *
+ * Set at task launch, reported and cleared at the end of the task. The task context only holds the requests
+ * added since the launch, so that a request added while a frame is in flight is sent in a following frame.
+ */
+static uint8_t cid_request_launched_mask[NUMBER_OF_STACKS];
+
 /*
  * -----------------------------------------------------------------------------
  * --- PRIVATE FUNCTIONS DECLARATION -------------------------------------------
@@ -122,6 +130,10 @@ void lorawan_cid_request_management_init( uint8_t* service_id, uint8_t task_id,
     *on_launch_callback = lorawan_cid_request_management_on_launch;
     *on_update_callback = lorawan_cid_request_management_on_update;
     *context_callback   = ( void* ) modem_supervisor_get_task( );
+    for( uint8_t i = 0; i < NUMBER_OF_STACKS; i++ )
+    {
+        cid_request_launched_mask[i] = 0;
+    }
 }
 
 lorawan_management_rc_t lorawan_cid_request_add_task( uint8_t stack_id, uint8_t cid_request_mask, uint32_t delay_s )
@@ -160,17 +172,25 @@ static void lorawan_cid_request_management_on_launch( void* context )
 {
     uint8_t cid_buffer[MAX_NUMBER_OF_CIQ_REQUEST];
     uint8_t cid_request_size = 0;
-    if( CURRENT_TASK_CONTEXT & SMTC_MODEM_LORAWAN_MAC_REQ_LINK_CHECK )
+    uint8_t cid_request_mask = CURRENT_TASK_CONTEXT;
+
+    // The frame of this transaction carries the requests pending now. Release the task context: a request added
+    // while the frame is in flight re-arms the task and is sent in a following frame instead of being merged into
+    // this one. The launched mask is overwritten, not merged, because the task may be aborted before its update.
+    CURRENT_TASK_CONTEXT                             = 0;
+    cid_request_launched_mask[STACK_ID_CURRENT_TASK] = cid_request_mask;
+
+    if( cid_request_mask & SMTC_MODEM_LORAWAN_MAC_REQ_LINK_CHECK )
     {
         cid_buffer[cid_request_size] = LINK_CHECK_REQ;
         cid_request_size++;
     }
-    if( CURRENT_TASK_CONTEXT & SMTC_MODEM_LORAWAN_MAC_REQ_DEVICE_TIME )
+    if( cid_request_mask & SMTC_MODEM_LORAWAN_MAC_REQ_DEVICE_TIME )
     {
         cid_buffer[cid_request_size] = DEVICE_TIME_REQ;
         cid_request_size++;
     }
-    if( CURRENT_TASK_CONTEXT & SMTC_MODEM_LORAWAN_MAC_REQ_PING_SLOT_INFO )
+    if( cid_request_mask & SMTC_MODEM_LORAWAN_MAC_REQ_PING_SLOT_INFO )
     {
         cid_buffer[cid_request_size] = PING_SLOT_INFO_REQ;
         cid_request_size++;
@@ -185,8 +205,9 @@ static void lorawan_cid_request_management_on_launch( void* context )
 
 static void lorawan_cid_request_management_on_update( void* context )
 {
-    uint8_t data_in_tmp  = CURRENT_TASK_CONTEXT;
-    CURRENT_TASK_CONTEXT = 0;
+    // Report only the requests sent in the frame of this transaction, not those added since its launch
+    uint8_t data_in_tmp                              = cid_request_launched_mask[STACK_ID_CURRENT_TASK];
+    cid_request_launched_mask[STACK_ID_CURRENT_TASK] = 0;
     if( data_in_tmp & SMTC_MODEM_LORAWAN_MAC_REQ_DEVICE_TIME )
     {
         smtc_modem_event_mac_request_status_t dev_time_status = SMTC_MODEM_EVENT_MAC_REQUEST_NOT_ANSWERED;

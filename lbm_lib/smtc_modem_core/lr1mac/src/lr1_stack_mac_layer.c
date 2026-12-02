@@ -1146,7 +1146,11 @@ void lr1_stack_mac_update_tx_done( lr1_stack_mac_t* lr1_mac )
         lr1_mac->link_check_user_req = USER_MAC_REQ_SENT;
     }
 
-    if( lr1_mac->device_time_user_req == USER_MAC_REQ_REQUESTED )
+    // Each copy of the frame (NbTrans > 1) carries the request and the network time of a DeviceTimeAns refers to
+    // the end of the copy the network received, so the reference follows every TX done while the request waits
+    // for its answer
+    if( ( lr1_mac->device_time_user_req == USER_MAC_REQ_REQUESTED ) ||
+        ( lr1_mac->device_time_user_req == USER_MAC_REQ_SENT ) )
     {
         lr1_mac->device_time_user_req                     = USER_MAC_REQ_SENT;
         lr1_mac->timestamp_tx_done_device_time_req_ms_tmp = lr1_mac->isr_tx_done_radio_timestamp;
