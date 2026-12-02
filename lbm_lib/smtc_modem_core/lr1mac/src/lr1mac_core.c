@@ -93,6 +93,7 @@ static const char* smtc_name_lr_fhss_cr[] = { "CR 5/6", "CR 2/3", "CR 1/2", "CR 
  */
 static void copy_user_payload( lr1_stack_mac_t* lr1_mac_obj, const uint8_t* data_in, const uint8_t size_in );
 static void lr1mac_mac_update( lr1_stack_mac_t* lr1_mac_obj );
+static void lr1mac_core_user_mac_req_sent_clear( lr1_stack_mac_t* lr1_mac_obj );
 /*
  *-----------------------------------------------------------------------------------
  *--- PUBLIC FUNCTIONS DEFINITIONS --------------------------------------------------
@@ -1235,6 +1236,25 @@ static void copy_user_payload( lr1_stack_mac_t* lr1_mac_obj, const uint8_t* data
             size_in );
 }
 
+static void lr1mac_core_user_mac_req_sent_clear( lr1_stack_mac_t* lr1_mac_obj )
+{
+    /// If those MAC commands are not acked, set as not requested ///
+    if( lr1_mac_obj->link_check_user_req == USER_MAC_REQ_SENT )
+    {
+        lr1_mac_obj->link_check_user_req = USER_MAC_REQ_NOT_REQUESTED;
+    }
+
+    if( lr1_mac_obj->device_time_user_req == USER_MAC_REQ_SENT )
+    {
+        lr1_mac_obj->device_time_user_req = USER_MAC_REQ_NOT_REQUESTED;
+    }
+
+    if( lr1_mac_obj->ping_slot_info_user_req == USER_MAC_REQ_SENT )
+    {
+        lr1_mac_obj->ping_slot_info_user_req = USER_MAC_REQ_NOT_REQUESTED;
+    }
+}
+
 void lr1mac_core_abort( lr1_stack_mac_t* lr1_mac_obj )
 {
     lr1_mac_obj->valid_rx_packet     = NO_MORE_VALID_RX_PACKET;
@@ -1283,22 +1303,12 @@ static void lr1mac_mac_update( lr1_stack_mac_t* lr1_mac_obj )
 
     lr1_stack_mac_update( lr1_mac_obj );
 
-    /// If those MAC commands are not acked, set as not requested ///
-    if( lr1_mac_obj->link_check_user_req == USER_MAC_REQ_SENT )
+    // A request still waiting for its answer is given up only when no repetition of the frame that carries it
+    // follows (NbTrans > 1 repeats the same frame: same FCnt, same FOpts, so the network can still answer it)
+    if( lr1_mac_obj->type_of_ans_to_send != USRFRAME_TORETRANSMIT )
     {
-        lr1_mac_obj->link_check_user_req = USER_MAC_REQ_NOT_REQUESTED;
+        lr1mac_core_user_mac_req_sent_clear( lr1_mac_obj );
     }
-
-    if( lr1_mac_obj->device_time_user_req == USER_MAC_REQ_SENT )
-    {
-        lr1_mac_obj->device_time_user_req = USER_MAC_REQ_NOT_REQUESTED;
-    }
-
-    if( lr1_mac_obj->ping_slot_info_user_req == USER_MAC_REQ_SENT )
-    {
-        lr1_mac_obj->ping_slot_info_user_req = USER_MAC_REQ_NOT_REQUESTED;
-    }
-    /////////////////////////////////////////////////////////////////
 
     // Reset all data, not a valid packet or no downlink received, the upper layer is notified with an empty
     // stucture
@@ -1320,6 +1330,8 @@ static void lr1mac_mac_update( lr1_stack_mac_t* lr1_mac_obj )
             lr1_mac_obj->lr1mac_state = LWPSTATE_IDLE;
             if( lr1_mac_obj->type_of_ans_to_send == USRFRAME_TORETRANSMIT )
             {
+                // The repetition is dropped: the transaction ends here
+                lr1mac_core_user_mac_req_sent_clear( lr1_mac_obj );
                 lr1_mac_obj->fcnt_up++;
                 lr1_mac_obj->adr_ack_cnt++;  // increment adr counter each new uplink frame
             }
