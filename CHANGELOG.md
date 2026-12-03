@@ -4,12 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v4.9.0-yobiiq.1] 2026-12-02
+## [v4.9.0-yobiiq.1] 2026-12-03
 
 This version is based on v4.9.0 of the LoRa Basics Modem.
 
 ### Fixed
 
+* The DevNonce of a join request was written to the NVM only at the TX done of the frame. An MCU reset while the frame was on air (the radio finishes it on its own) or before the engine processed the TX done left the previous DevNonce in the NVM, so the next start sent the same DevNonce again and the network rejected the join. The stack context is now saved when the join request is built, before the frame can be transmitted; the NVM is still written once per join request ([#4](https://github.com/yobiiq/SWL2001/issues/4))
 * A LinkCheckReq, DeviceTimeReq or PingSlotInfoReq triggered while the frame of a previous MAC request was in flight was merged into the context of that transaction, never transmitted, and reported at the end of the transaction from the state left by the previous request of the same type (a DeviceTimeReq that never went out could be reported answered). The request is now sent in its own frame and each transaction reports only the requests it carried ([#1](https://github.com/yobiiq/SWL2001/issues/1))
 * With NbTrans > 1, a DeviceTimeAns, LinkCheckAns or PingSlotInfoAns received after a repetition of the frame carrying the request was dropped and the request was reported not answered. The request now stays pending across the repetitions of its frame, and the DeviceTime reference is the end of the copy the network answered ([#2](https://github.com/yobiiq/SWL2001/issues/2))
 
