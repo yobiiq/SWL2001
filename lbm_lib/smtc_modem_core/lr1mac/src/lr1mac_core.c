@@ -272,7 +272,8 @@ lr1mac_states_t lr1mac_core_process( lr1_stack_mac_t* lr1_mac_obj )
 
             if( lr1_mac_obj->join_status == JOINING )
             {
-                // save devnonce after the end of TX
+                // the devnonce was saved when the join request was built (lr1mac_core_join), nothing is written
+                // here unless the context changed since
                 lr1mac_core_context_save( lr1_mac_obj );
             }
 
@@ -516,6 +517,9 @@ status_lorawan_t lr1mac_core_join( lr1_stack_mac_t* lr1_mac_obj, uint32_t target
     // }
 
     lr1_stack_mac_join_request_build( lr1_mac_obj );
+    // save the devnonce before the join request can be transmitted: a reset between the end of the TX and a save
+    // at TX done would leave the previous devnonce in the context, and the next start would send this one again
+    lr1mac_core_context_save( lr1_mac_obj );
     lr1_mac_obj->rx1_delay_s   = smtc_real_get_rx1_join_delay( lr1_mac_obj->real );
     lr1_mac_obj->rx2_data_rate = smtc_real_get_rx2_join_dr( lr1_mac_obj->real );
 
