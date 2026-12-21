@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v4.9.0-yobiiq.2] 2026-12-21
+
+This version is based on v4.9.0-yobiiq.1 of the LoRa Basics Modem.
+
+### Fixed
+
+* A send requested while the previous frame of the same stack was on air or in its RX windows turned the TX done event of that frame into not sent (SMTC_MODEM_EVENT_TXDONE_NOT_SENT) although the frame was transmitted: the new request rewrote the supervisor task slot that held the launch status of the frame in flight. An application that pairs each TX done event with its last request saw that request fail and, as long as it requested again before the new frame ended, every following frame reported not sent while the network received it. The launch status is now kept per stack by the send service, so each frame reports its own result ([#6](https://github.com/yobiiq/SWL2001/issues/6))
+
 ## [v4.9.0-yobiiq.1] 2026-12-03
 
 This version is based on v4.9.0 of the LoRa Basics Modem.
