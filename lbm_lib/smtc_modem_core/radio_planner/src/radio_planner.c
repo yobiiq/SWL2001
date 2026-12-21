@@ -167,8 +167,9 @@ static void rp_timer_irq( radio_planner_t* rp );
  * @brief rp_task_call_aborted execute the callback of the aborted tasks
  *
  * @param rp pointer to the radioplanner object itself
+ * @param keep_preempted true to keep the callback of a task preempted by the running task for the end of that task
  */
-static void rp_task_call_aborted( radio_planner_t* rp );
+static void rp_task_call_aborted( radio_planner_t* rp, bool keep_preempted );
 /**
  * @brief rp_consumption_statistics_updated compute the statistic (power consumption)
  *
@@ -504,7 +505,7 @@ void rp_callback( radio_planner_t* rp )
             rp->radio = TARGET_RADIO;
             rp_hook_callback( rp, rp->radio_task_id );
 
-            rp_task_call_aborted( rp );
+            rp_task_call_aborted( rp, false );
             rp->radio_is_free = true;  // end of critical section
             rp_task_arbiter( rp, __func__ );
         }
@@ -666,6 +667,7 @@ static void rp_task_arbiter( radio_planner_t* rp, const char* caller_func_name )
                 if( rp->tasks[rp->radio_task_id].hook_id != rp->priority_task.hook_id )
                 {  // priority task not equal to radio task => abort radio task if the priority task is SCHEDULED
                     rp->tasks[rp->radio_task_id].state = RP_TASK_STATE_ABORTED;
+                    rp->status[rp->radio_task_id]      = RP_STATUS_TASK_ABORTED;  // marks it preempted
                     SMTC_MODEM_HAL_TRACE_PRINTF( "RP: Abort running #%u for priority #%u\n", rp->radio_task_id,
                                                  rp->priority_task.hook_id );
 #if defined( ADD_LBM_GEOLOCATION )
@@ -732,11 +734,9 @@ static void rp_task_arbiter( radio_planner_t* rp, const char* caller_func_name )
                 rp->tasks[rp->timer_hook_id].state = RP_TASK_STATE_ABORTED;
             }
         }
-        // Execute the garbage collection if the radio isn't running
-        if( rp->tasks[rp->radio_task_id].state != RP_TASK_STATE_RUNNING )
-        {
-            rp_task_call_aborted( rp );
-        }
+        // Execute the garbage collection, also while the radio is running: a task dropped before its launch would
+        // otherwise wait for the end of the running task
+        rp_task_call_aborted( rp, rp->tasks[rp->radio_task_id].state == RP_TASK_STATE_RUNNING );
 
         // Set the Timer to the next Task
         rp->next_state_status =
@@ -756,7 +756,7 @@ static void rp_task_arbiter( radio_planner_t* rp, const char* caller_func_name )
     }
     else
     {  // No more tasks in the radio planner
-        rp_task_call_aborted( rp );
+        rp_task_call_aborted( rp, false );
         SMTC_MODEM_HAL_RP_TRACE_PRINTF( " RP: No more active tasks\n" );
     }
 }
@@ -1093,11 +1093,14 @@ static void rp_timer_irq( radio_planner_t* rp )
     rp_task_arbiter( rp, __func__ );
 }
 
-static void rp_task_call_aborted( radio_planner_t* rp )
+static void rp_task_call_aborted( radio_planner_t* rp, bool keep_preempted )
 {
     for( int32_t i = 0; i < RP_NB_HOOKS; i++ )
     {
-        if( rp->tasks[i].state == RP_TASK_STATE_ABORTED )
+        // A task preempted by the running task got its aborted status at the preemption, a task dropped before
+        // its launch still has the status of its enqueue
+        if( ( rp->tasks[i].state == RP_TASK_STATE_ABORTED ) &&
+            ( ( keep_preempted == false ) || ( rp->status[i] != RP_STATUS_TASK_ABORTED ) ) )
         {
             SMTC_MODEM_HAL_RP_TRACE_PRINTF( " RP: INFO - Aborted hook # %d callback\n", i );
             rp->stats.task_hook_aborted_nb[i]++;
