@@ -1008,10 +1008,21 @@ bool lr1mac_core_convert_rtc_to_gps_epoch_time( lr1_stack_mac_t* lr1_mac_obj, ui
 
     uint32_t delta_tx_rx_ms = rtc_ms - lr1_mac_obj->timestamp_tx_done_device_time_req_ms;
 
-    tmp_fractional_second = lr1_mac_obj->fractional_second + delta_tx_rx_ms;
+    // The ms clock wraps every 2^32 ms (49.7 days): add the wraps since the reference, the multiple of 2^32 ms
+    // nearest to the time elapsed on the s clock minus the 32-bit delta (the s clock is read at the DeviceTimeAns,
+    // seconds after the reference, and rtc_ms may be seconds from now: far below the 24.8 days rounding tolerates)
+    int32_t elapsed_s = ( int32_t ) ( smtc_modem_hal_get_time_in_s( ) - lr1_mac_obj->timestamp_last_device_time_ans_s );
+    uint64_t elapsed_ms = ( uint64_t ) MAX( elapsed_s, 0 ) * 1000 + 0x80000000;  // + 2^31 to round to the nearest
+    uint64_t tmp_ms     = delta_tx_rx_ms;
 
-    uint32_t tmp_s        = tmp_fractional_second / 1000;  // number of seconds without ms
-    tmp_fractional_second = tmp_fractional_second - ( tmp_s * 1000 );
+    if( elapsed_ms > tmp_ms )
+    {
+        tmp_ms += ( elapsed_ms - tmp_ms ) & ~( uint64_t ) UINT32_MAX;
+    }
+    tmp_ms += lr1_mac_obj->fractional_second;
+
+    uint32_t tmp_s        = ( uint32_t ) ( tmp_ms / 1000 );  // number of seconds without ms
+    tmp_fractional_second = ( uint32_t ) ( tmp_ms - ( ( uint64_t ) tmp_s * 1000 ) );
 
     tmp_seconds_since_epoch = lr1_mac_obj->seconds_since_epoch + tmp_s;
 
