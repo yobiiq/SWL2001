@@ -91,6 +91,7 @@ typedef struct lorawan_send_management_s
     uint8_t fport;
     bool    fport_present;
     bool    packet_type;
+    bool    is_launched;  // launch status of the send in flight, out of the task slot that a new send rewrites
 
 } lorawan_send_management_t;
 
@@ -192,7 +193,6 @@ void lorawan_send_remove_task( uint8_t stack_id )
 static void lorawan_send_management_service_on_launch( void* context )
 {
     status_lorawan_t send_status                                          = ERRORLORAWAN;
-    stask_manager*   task_manager                                         = ( stask_manager* ) context;
     lorawan_send_management_obj[STACK_ID_CURRENT_TASK].rx_ack_bit_context = 0;
 
     send_status = tx_protocol_manager_request(
@@ -205,7 +205,7 @@ static void lorawan_send_management_service_on_launch( void* context )
 
     if( send_status == OKLORAWAN )
     {
-        task_manager->modem_task[VIRTUAL_TASK_ID].task_context = true;
+        lorawan_send_management_obj[STACK_ID_CURRENT_TASK].is_launched = true;
         SMTC_MODEM_HAL_TRACE_PRINTF(
             " User LoRaWAN tx %s %d \n",
             ( lorawan_send_management_obj[STACK_ID_CURRENT_TASK].fport_present == true ) ? "on FPort" : "No FPort",
@@ -213,7 +213,7 @@ static void lorawan_send_management_service_on_launch( void* context )
     }
     else
     {
-        task_manager->modem_task[VIRTUAL_TASK_ID].task_context = false;
+        lorawan_send_management_obj[STACK_ID_CURRENT_TASK].is_launched = false;
         SMTC_MODEM_HAL_TRACE_WARNING( "The payload can't be send! internal code: %x\n", send_status );
     }
 }
@@ -228,7 +228,7 @@ static void lorawan_send_management_service_on_update( void* context )
 
     if( task_manager->modem_task[VIRTUAL_TASK_ID].task_enabled == true )
     {
-        if( ( task_manager->modem_task[VIRTUAL_TASK_ID].task_context == true ) &&
+        if( ( lorawan_send_management_obj[STACK_ID_CURRENT_TASK].is_launched == true ) &&
             ( tx_protocol_manager_tx_is_aborted( ) == false ) )
         {
             if( lorawan_send_management_obj[STACK_ID_CURRENT_TASK].rx_ack_bit_context == 1 )
