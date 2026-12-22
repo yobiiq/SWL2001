@@ -11,6 +11,7 @@ This version is based on v4.9.0-yobiiq.1 of the LoRa Basics Modem.
 ### Fixed
 
 * A send requested while the previous frame of the same stack was on air or in its RX windows turned the TX done event of that frame into not sent (SMTC_MODEM_EVENT_TXDONE_NOT_SENT) although the frame was transmitted: the new request rewrote the supervisor task slot that held the launch status of the frame in flight. An application that pairs each TX done event with its last request saw that request fail and, as long as it requested again before the new frame ended, every following frame reported not sent while the network received it. The launch status is now kept per stack by the send service, so each frame reports its own result ([#6](https://github.com/yobiiq/SWL2001/issues/6))
+* In Class C, an RX1 or RX2 window whose radio planner timer was handled after the window start (the MCU held interrupts longer than `RP_MARGIN_DELAY`, for example during a flash page erase) was dropped while the Class C RX task ran, but its aborted callback reached LR1MAC only when that RX task ended, at its 120 s timeout on a quiet network: the transaction, its TX done event and every later uplink waited about 2 minutes. The radio planner now delivers the aborted callback of a task dropped before its launch in the same arbiter pass, also while another task runs; a running task preempted by a priority task still gets its callback when the preempting task ends ([#8](https://github.com/yobiiq/SWL2001/issues/8))
 
 ## [v4.9.0-yobiiq.1] 2026-12-03
 
